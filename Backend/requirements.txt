@@ -1,0 +1,10 @@
+requests
+beautifulsoup4
+pandas
+openpyxl
+playwright
+pycountry
+plotly
+mysql-connector-python
+pwdlib[argon2]
+
