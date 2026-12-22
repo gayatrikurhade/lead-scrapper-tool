@@ -14,3 +14,5 @@ leads_history.json
 seen_leads.json
 settings.json
 Backend/.config/secrets.toml
+Backend/.config/config.toml
+Backend/.config/secrets.toml
