@@ -75,7 +75,6 @@ def create_user(username, email, password):
         if cursor.fetchone():
             return False, "Username or email is already registered."
 
-        # Nobody becomes admin just by signing up. The only exception: the owner's
         # ADMIN_EMAIL, and only while the system has no admin at all.
         role = "user"
         admin_email = (os.environ.get("ADMIN_EMAIL") or "").strip().lower()

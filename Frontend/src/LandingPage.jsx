@@ -2,10 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import "./landing.css";
 import { API_URL } from "./api";
 
-/* ================================================================
-   EDIT HERE: your contact details. Leave a line empty ("") and that
-   line is simply hidden on the page.
-   ================================================================ */
+
 const CONTACT = {
   email: "",          // e.g. "hello@kunashmedia.com"
   phone: "",          // e.g. "+91 98765 43210"
