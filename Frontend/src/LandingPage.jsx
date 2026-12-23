@@ -122,9 +122,9 @@ function Pricing() {
                     {yearly && save > 0 ? ` · save ${save}%` : ""}
                   </div>
                 </div>
-                {enterprise
-                  ? <a className="lp-btn-g" href="#contact-us" style={{ display: "block", textAlign: "center" }}>Contact us</a>
-                  : <a className={hi ? "lp-btn-o" : "lp-btn-g"} href="#/signup" style={{ display: "block", textAlign: "center" }}>Get started</a>}
+                {p.code === "starter"
+                  ? <a className="lp-btn-g" href="#/signup" style={{ display: "block", textAlign: "center" }}>Start free trial</a>
+                  : <a className={hi ? "lp-btn-o" : "lp-btn-g"} href="#contact-us" style={{ display: "block", textAlign: "center" }}>{enterprise ? "Contact us" : "Talk to us"}</a>}
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   <div className="lp-ck">{p.max_calls_per_day} searches per day</div>
                   <div className="lp-ck">{Number(p.daily_limit).toLocaleString("en-IN")} companies per day</div>
@@ -376,15 +376,10 @@ function OrbitAndConnect() {
   ];
   return (
     <>
-      <section className="lp-sec lp-orbit-sec">
-        <div className="lp-orbit" data-rv="" aria-hidden="true">
-          <div className="lp-sidechips lp-sidechips-l"><span>Company</span><span>Address</span><span>Phone</span><span>Email</span><span>Rating</span><span>Reviews</span></div><div className="lp-sidechips lp-sidechips-r"><span>Website</span><span>LinkedIn</span><span>Followers</span><span>Director</span><span>Map link</span><span>Priority</span><span>Lead score</span></div>
-          <div className="lp-orbit-ring">{[0, 60, 120, 180, 240, 300].map((d) => <b key={d} style={{ transform: `rotate(${d}deg) translateY(-92px)` }} />)}</div>
-          <div className="lp-orbit-core"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg></div>
-        </div>
-        <h2><Words text="13 data columns" accent="for every lead." /></h2>
-        <p className="lp-sub" data-rv="">Company, contacts, rating, director and map link, scored and ready to export.</p>
-        <div className="lp-row" data-rv=""><a className="lp-btn-o" href="#/signup">Get started</a><a className="lp-btn-g" href="#live-demo">Try the demo</a></div>
+      <section className="lp-sec lp-orbit-sec lp-whosec">
+        <h2><Words text="Built for people who" accent="sell to businesses." /></h2>
+        <p className="lp-sub" data-rv="">Any industry, any city. If your customers are companies, Lead Scrapper finds them.</p>
+        <div className="lp-whogrid"><div className="lp-glass lp-who" data-rv="" style={{ "--i": 0 }}><span className="lp-who-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span><h3>Marketing agencies</h3><p>Build a client list for every service you sell, city by city.</p></div><div className="lp-glass lp-who" data-rv="" style={{ "--i": 1 }}><span className="lp-who-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.05 5A5 5 0 0 1 19 8.95M15.05 1A9 9 0 0 1 23 8.94m-1 7.98v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><h3>Sales teams</h3><p>Start the day with fresh, scored leads and call the best ones first.</p></div><div className="lp-glass lp-who" data-rv="" style={{ "--i": 2 }}><span className="lp-who-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/></svg></span><h3>Manufacturers and exporters</h3><p>Find dealers, distributors and buyers in any industrial area.</p></div><div className="lp-glass lp-who" data-rv="" style={{ "--i": 3 }}><span className="lp-who-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><h3>Freelancers and consultants</h3><p>Find businesses that need your work, with the owner's contact.</p></div></div>
       </section>
       <section className="lp-sec">
         <h2><Words text="Connects" accent="every channel you need" /></h2>
