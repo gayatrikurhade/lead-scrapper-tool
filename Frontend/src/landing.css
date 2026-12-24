@@ -1293,3 +1293,16 @@
   .lp .lp-foot-bar>span{margin:0;width:100%}
 }
 .lp .lp-fc{padding-bottom:16px!important}
+
+/* ===== smooth intro + hover fix ===== */
+.lp.lp-run>div>*,.lp.lp-run .lp-bento>*{opacity:1!important;transform:none!important;transition:none!important}
+.lp.lp-run *,.lp.lp-run *::before,.lp.lp-run *::after{animation-play-state:paused!important;transition:none!important}
+.lp.lp-run{background-attachment:scroll;box-shadow:none;will-change:transform}
+.lp.lp-run .lp-orb{display:none}
+.lp.lp-run .lp-universe{filter:none!important}
+.lp.lp-run .lp-typing{width:auto!important}
+
+.lp .lp-tilt:hover,.lp .lp-bento .lp-tilt:hover,.lp .lp-steps .lp-tilt:hover,.lp .lp-glass:hover,.lp .lp-who:hover,.lp .lp-tilt:hover .lp-pop,.lp .lp-rg-act .lp-rg-card{transform:none!important}
+.lp .lp-note:hover{transform:rotate(var(--r,0deg)) translateY(var(--y,0))!important}
+.lp.lp-motion .lp-why>:nth-child(n),.lp.lp-motion .lp-note.lp-in{transition-delay:0s!important}
+.lp .lp-hero{scroll-snap-align:none}
