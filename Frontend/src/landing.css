@@ -1306,3 +1306,8 @@
 .lp .lp-note:hover{transform:rotate(var(--r,0deg)) translateY(var(--y,0))!important}
 .lp.lp-motion .lp-why>:nth-child(n),.lp.lp-motion .lp-note.lp-in{transition-delay:0s!important}
 .lp .lp-hero{scroll-snap-align:none}
+
+
+@media (min-width:1081px){
+  .lp>div>*:not(.lp-modal){zoom:.8}
+}
