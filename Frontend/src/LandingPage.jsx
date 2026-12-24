@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./landing.css";
 import { API_URL } from "./api";
-
 
 const CONTACT = {
   email: "",          // e.g. "hello@kunashmedia.com"
@@ -49,9 +48,9 @@ const FAQS = [
 
 /* Shown only if the server cannot be reached. The real plans come from the Admin page. */
 const FALLBACK_PLANS = [
-  { id: 1, code: "starter", name: "Starter", daily_limit: 50, max_calls_per_day: 2, price_monthly: 999, price_yearly: 9990 },
-  { id: 2, code: "pro", name: "Pro", daily_limit: 200, max_calls_per_day: 4, price_monthly: 2999, price_yearly: 29990 },
-  { id: 3, code: "enterprise", name: "Enterprise", daily_limit: 1000, max_calls_per_day: 10, price_monthly: 9999, price_yearly: 99990 },
+  { id: 1, code: "starter", name: "Starter", daily_limit: 50, max_calls_per_day: 2, price_monthly: 0, price_yearly: 0 },
+  { id: 2, code: "pro", name: "Pro", daily_limit: 200, max_calls_per_day: 4, price_monthly: 0, price_yearly: 0 },
+  { id: 3, code: "enterprise", name: "Enterprise", daily_limit: 1000, max_calls_per_day: 10, price_monthly: 0, price_yearly: 0 },
 ];
 
 const PLAN_TEXT = {
@@ -69,6 +68,67 @@ const PLAN_FEATURES = {
 const money = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
 
 const heading = { margin: 0, fontFamily: "'Space Grotesk',sans-serif", fontWeight: 700, fontSize: "clamp(28px,3.6vw,40px)", lineHeight: 1.06, letterSpacing: "-0.025em" };
+
+function PlanFlow({ plans, yearly }) {
+  const box = useRef(null);
+  const cards = useRef([]);
+  const paused = useRef(false);
+  const reps = plans.length >= 6 ? 1 : Math.ceil(6 / Math.max(plans.length, 1));
+  const items = [];
+  for (let r = 0; r < reps; r++) plans.forEach((p) => items.push({ p, r }));
+  const N = items.length;
+  useEffect(() => {
+    let raf, last = performance.now(), pos = 0;
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tick = (now) => {
+      const dt = Math.min(now - last, 60) / 1000; last = now;
+      if (!paused.current && !reduce) pos = (pos + dt * 0.28) % N;
+      const w = box.current ? box.current.clientWidth : 1000;
+      const gap = Math.min(250, w * 0.62);
+      cards.current.forEach((el, k) => {
+        if (!el) return;
+        let d = ((k - pos) % N + N) % N; if (d > N / 2) d -= N;
+        const ad = Math.abs(d);
+        el.style.transform = `translateX(${d * gap}px) translateZ(${-ad * 140}px) rotateY(${-d * 30}deg) scale(${Math.max(0.5, 1 - ad * 0.1)})`;
+        el.style.opacity = Math.max(0, 1 - ad * 0.28);
+        el.style.filter = ad > 0.6 ? `blur(${Math.min(3, (ad - 0.6) * 2).toFixed(1)}px)` : "none";
+        el.style.zIndex = String(100 - Math.round(ad * 10));
+        el.style.pointerEvents = ad < 0.6 ? "auto" : "none";
+      });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [N]);
+  return (
+    <div className="lp-flow" ref={box} onMouseEnter={() => (paused.current = true)} onMouseLeave={() => (paused.current = false)}
+      onTouchStart={() => (paused.current = true)} onTouchEnd={() => setTimeout(() => (paused.current = false), 1500)}>
+      <div className="lp-flow-stage">
+        {items.map(({ p, r }, k) => {
+          const hi = p.code === "pro";
+          const price = yearly ? p.price_yearly : p.price_monthly;
+          const save = p.price_monthly > 0 && p.price_yearly > 0 ? Math.round((1 - p.price_yearly / (p.price_monthly * 12)) * 100) : 0;
+          const features = PLAN_FEATURES[p.code] || ["Excel and CSV export", "Lead scoring"];
+          const first = p.code === "starter";
+          return (
+            <div className="lp-gl-pos" key={p.id + "-" + r} ref={(n) => (cards.current[k] = n)}>
+              <div className={`lp-gl ${hi ? "lp-gl-hi" : ""}`}>
+                <div className="lp-gl-top"><h3>{p.name}</h3><div className="lp-gl-price">{price > 0 ? money(price) : "₹0"}<small>{price > 0 ? (yearly ? " / year" : " / month") : " / free for now"}{yearly && save > 0 ? ` · save ${save}%` : ""}</small></div></div>
+                <div className="lp-gl-list">
+                  <div className="lp-ck">{p.max_calls_per_day} searches per day</div>
+                  <div className="lp-ck">{Number(p.daily_limit).toLocaleString("en-IN")} companies per day</div>
+                  {features.slice(0, 2).map((f) => <div className="lp-ck" key={f}>{f}</div>)}
+                </div>
+                <a className="lp-pc-btn" href={first ? "#/signup" : "#contact-us"} {...(first ? {} : { "data-talk": p.name })}><span>{first ? "Start free trial" : "Talk to us"}</span><i>↗</i></a>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="lp-pc-hint">Hover to pause</div>
+    </div>
+  );
+}
 
 function Pricing() {
   const [plans, setPlans] = useState(FALLBACK_PLANS);
@@ -95,46 +155,7 @@ function Pricing() {
         </div>
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "stretch" }}>
-        {plans.map((p) => {
-          const hi = p.code === "pro";
-          const enterprise = p.code === "enterprise";
-          const price = yearly ? p.price_yearly : p.price_monthly;
-          const save = p.price_monthly > 0 && p.price_yearly > 0
-            ? Math.round((1 - p.price_yearly / (p.price_monthly * 12)) * 100) : 0;
-          const features = PLAN_FEATURES[p.code] || ["Excel and CSV export", "Lead scoring"];
-          return (
-            <div className="lp-rv" key={p.id} style={{ flex: "1 1 300px", minWidth: 0, display: "flex" }}>
-              <div className={`lp-plan ${hi ? "lp-plan-hi" : ""}`}>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <h3 style={{ margin: "0 0 6px", fontFamily: "'Space Grotesk',sans-serif", fontSize: 22, fontWeight: 600 }}>{p.name}</h3>
-                    {hi && <div style={{ background: "#FF6A1A", color: "#0B0B0B", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 999, marginBottom: 6 }}>Recommended</div>}
-                  </div>
-                  <div style={{ fontSize: 15, color: "#B8AC9C" }}>{PLAN_TEXT[p.code] || ""}</div>
-                </div>
-                <div>
-                  <div style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 26, fontWeight: 700, lineHeight: 1.15 }}>
-                    {price > 0 ? money(price) : "Contact us"}
-                  </div>
-                  <div style={{ fontSize: 14, color: "#B8AC9C" }}>
-                    {price > 0 ? (yearly ? "per year" : "per month") : "for a custom price"}
-                    {yearly && save > 0 ? ` · save ${save}%` : ""}
-                  </div>
-                </div>
-                {p.code === "starter"
-                  ? <a className="lp-btn-g" href="#/signup" style={{ display: "block", textAlign: "center" }}>Start free trial</a>
-                  : <a className={hi ? "lp-btn-o" : "lp-btn-g"} href="#contact-us" style={{ display: "block", textAlign: "center" }}>{enterprise ? "Contact us" : "Talk to us"}</a>}
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  <div className="lp-ck">{p.max_calls_per_day} searches per day</div>
-                  <div className="lp-ck">{Number(p.daily_limit).toLocaleString("en-IN")} companies per day</div>
-                  {features.map((f) => <div className="lp-ck" key={f}>{f}</div>)}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <PlanFlow plans={plans} yearly={yearly} />
     </div>
   );
 }
@@ -231,16 +252,17 @@ function Pipeline() {
     const t = setInterval(() => setStep((s) => (s + 1) % PIPE_STEPS.length), 2600);
     return () => clearInterval(t);
   }, []);
+  const pos = ["lp-rg-a", "lp-rg-b", "lp-rg-c"];
   return (
-    <div className="lp-pipe" aria-label="Find, Enrich, Grow">
+    <div className="lp-rg" aria-label="Find, Enrich, Grow">
+      <div className="lp-rg-ring lp-rg-back" aria-hidden="true" />
+      <div className="lp-rg-ring lp-rg-front" aria-hidden="true" />
       {PIPE_STEPS.map((p, i) => (
-        <div key={p.n} className={`lp-pstep ${i === step ? "lp-on" : ""}`}>
-          <div className="lp-pnum">{p.n}</div>
-          <div className="lp-pbody">
-            <div className="lp-ptitle">{p.t}</div>
-            <div className="lp-psub">{p.sub}</div>
-            <div className="lp-pbar"><i style={{ "--w": p.w }} /></div>
-            <div className="lp-pchips">{p.chips.map((c) => <span key={c}>{c}</span>)}</div>
+        <div key={p.n} className={`lp-rg-item ${pos[i]} ${i === step ? "lp-rg-act" : ""}`} onMouseEnter={() => setStep(i)}>
+          <i className="lp-rg-ln" />
+          <div className="lp-rg-card">
+            <div className="lp-rg-t">{p.t}</div>
+            <div className="lp-rg-s">{p.sub}</div>
           </div>
         </div>
       ))}
@@ -257,7 +279,7 @@ function FaqList() {
           <h3 style={{ margin: 0 }}>
             <button type="button" className="lp-faqbtn" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>
               <span>{q}</span>
-              <svg className={`lp-chev ${open === i ? "lp-chev-open" : ""}`} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FF6A1A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              <svg className="lp-plus" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF8A45" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={open === i ? "M5 12h14" : "M12 5v14M5 12h14"} /></svg>
             </button>
           </h3>
           {open === i && <p className="lp-faqans">{a}</p>}
@@ -432,13 +454,189 @@ function FinalCta() {
       <h2><Words text="When you need more than" accent="just a lead list" /></h2>
       <div className="lp-glass lp-cta" data-rv="">
         <div>Start your first search <span className="lp-acc">with Lead Scrapper</span></div>
-        <div className="lp-row"><a className="lp-btn-o" href="#/signup">Start free trial</a><a className="lp-btn-g" href="#contact-us">Talk to us</a></div>
+        <div className="lp-row"><a className="lp-btn-o" href="#/signup">Start free trial</a><a className="lp-btn-g" href="#contact-us" data-talk="">Talk to us</a></div>
       </div>
     </section>
   );
 }
 
-export default function LandingPage() {
+
+/* Cinematic Reports animation (scripted like the reference video). All figures are sample data.
+   The scene is drawn on a fixed 1280x720 stage and scaled to fit the page. */
+const LOOP_MS = 10500;
+const NAV = ["Dashboard", "Leads", "Search", "History", "Reports", "Settings"];
+const BARS = [42, 66, 38, 80, 55, 92, 48, 74, 60, 88, 52, 70];
+const at = (s) => ({ "--d": `${s}s` });
+
+function Count({ to, from, run, suffix = "" }) {
+  const [n, setN] = useState(to);
+  useEffect(() => {
+    if (!run) { setN(to); return undefined; }
+    setN(0);
+    let raf = 0;
+    const t0 = performance.now() + from * 1000;
+    const tick = (now) => {
+      const k = Math.max(0, Math.min(1, (now - t0) / 2000));
+      setN(Math.round(to * (1 - Math.pow(1 - k, 2))));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to, from, run]);
+  return <>{n}{suffix}</>;
+}
+
+function Donut({ d }) {
+  return (
+    <svg className="rc-donut" viewBox="0 0 100 100" style={at(d)}>
+      <circle cx="50" cy="50" r="38" className="rc-track" />
+      <circle cx="50" cy="50" r="38" className="rc-ring" pathLength="100" />
+    </svg>
+  );
+}
+
+function Scene({ run }) {
+  return (
+    <div className="rc-scene">
+      <div className="rc-grid" />
+      <div className="rc-beam" />
+      <div className="rc-planet"><i /></div>
+
+      <div className="rc-intro"><b>✦</b> Lead Scrapper</div>
+      <div className="rc-title">
+        <div className="rc-star"><i /><span>✦</span><i /></div>
+        <strong>Smart Reports</strong>
+        <small>Customized Dashboard</small>
+      </div>
+
+      <div className="rc-word">Lead Scrapper</div>
+      <div className="rc-ghost rc-g1"><Donut d={4.4} /></div>
+      <div className="rc-ghost rc-g2"><Donut d={4.6} /></div>
+      <div className="rc-ghost rc-g3">{BARS.map((h, i) => <u key={i} style={{ height: `${h}%` }} />)}</div>
+      <div className="rc-ghost rc-g4">{BARS.map((h, i) => <u key={i} style={{ height: `${100 - h / 2}%` }} />)}</div>
+
+      <div className="rc-win-pos">
+        <div className="rc-win">
+          <aside>
+            <em>✦ Lead Scrapper</em>
+            <div className="rc-user"><i />Demo User</div>
+            {NAV.map((n, i) => <div key={n} className={`rc-nav rc-up${i === 4 ? " on" : ""}`} style={at(1.6 + i * 0.07)}><i />{n}</div>)}
+          </aside>
+          <div className="rc-main">
+            <div className="rc-search"><span>Search</span><i /><i /><i /></div>
+            <div className="rc-hello rc-up" style={at(1.55)}>Hello, there</div>
+            <div className="rc-ask">Your report is ready to explore</div>
+            <div className="rc-chips">
+              {["Bar", "Line", "Pie"].map((c, i) => <span key={c} className="rc-up" style={at(2 + i * 0.12)}>{c}</span>)}
+            </div>
+
+            <div className="rc-views">
+              <div className="rc-view rc-va">
+                <div className="rc-card rc-up rc-file" style={at(1.85)}>
+                  <small>Imported file</small>
+                  <b>leads-export.xlsx</b>
+                  <p>120 rows read. Charts created from your columns.</p>
+                  <span className="rc-btn">Open report</span>
+                </div>
+                <div className="rc-card rc-up rc-gauge" style={at(2.05)}>
+                  <small>Email coverage</small>
+                  <svg viewBox="0 0 120 70"><path d="M12 62a48 48 0 0 1 96 0" className="rc-track" /><path d="M12 62a48 48 0 0 1 96 0" className="rc-arc" pathLength="100" /></svg>
+                  <b><Count to={70} from={2.1} run={run} suffix="%" /></b>
+                </div>
+                <div className="rc-card rc-up rc-split" style={at(2.3)}>
+                  <small>New vs duplicate</small>
+                  <Donut d={2.5} />
+                </div>
+                <div className="rc-card rc-up rc-rows" style={at(2.45)}>
+                  <small>Top cities</small>
+                  {["Pune", "Mumbai", "Nashik"].map((c, i) => <div key={c}><span>{c}</span><s><i style={{ width: `${90 - i * 22}%`, ...at(2.7 + i * 0.15) }} /></s></div>)}
+                </div>
+              </div>
+
+              <div className="rc-view rc-vb">
+                <div className="rc-card rc-up rc-kpi" style={at(5.1)}>
+                  <small>Total leads</small>
+                  <b><Count to={120} from={5.2} run={run} /></b>
+                  <s><i style={{ width: "70%", ...at(5.3) }} /></s>
+                </div>
+                <div className="rc-card rc-up rc-bars" style={at(5.25)}>
+                  <small>Leads by city</small>
+                  <div>{BARS.map((h, i) => <u key={i} style={{ height: `${h}%`, ...at(5.4 + i * 0.07) }} />)}</div>
+                </div>
+                <div className="rc-card rc-up rc-area" style={at(5.55)}>
+                  <small>Leads over time</small>
+                  <svg viewBox="0 0 300 90" preserveAspectRatio="none">
+                    <path className="rc-fill" d="M0 72L40 58L80 66L120 36L160 48L200 22L240 34L300 8V90H0Z" />
+                    <path className="rc-line" pathLength="100" d="M0 72L40 58L80 66L120 36L160 48L200 22L240 34L300 8" />
+                  </svg>
+                </div>
+                <div className="rc-card rc-up rc-checks" style={at(5.75)}>
+                  {["Bar chart added", "Line chart added", "Pie chart added", "Saved to reports"].map((t, i) => <div key={t} className="rc-up" style={at(5.9 + i * 0.15)}><i>✓</i>{t}</div>)}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="rc-fab">✦</div>
+        </div>
+
+        <div className="rc-float rc-f1">▦ Excel</div>
+        <div className="rc-float rc-f2">≡ CSV</div>
+        <div className="rc-float rc-f3">
+          <small>New report</small>
+          <p>Analyse, customise and understand your lead data</p>
+          <s><i style={{ width: "77%", ...at(2.4) }} /></s>
+          <em><Count to={77} from={2.4} run={run} suffix="%" /></em>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReportsCinema() {
+  const box = useRef(null);
+  const [fit, setFit] = useState({ s: 0, w: 1280 });
+  const [seen, setSeen] = useState(false);
+  const [take, setTake] = useState(0);
+  const [still] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+  useEffect(() => {
+    const el = box.current;
+    const resize = () => {
+      const w = el.clientWidth;
+      // phones get their own narrow 600x720 scene so the text stays readable
+      const phone = w < 640;
+      setFit({ s: w / (phone ? 600 : 1280), w: phone ? 600 : 1280 });
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+    // the animation waits until the page intro is over
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting && !el.closest(".lp-run")), { threshold: 0.35 });
+    io.observe(el);
+    const afterIntro = () => { io.unobserve(el); io.observe(el); };
+    window.addEventListener("lp-intro-done", afterIntro);
+    return () => { ro.disconnect(); io.disconnect(); window.removeEventListener("lp-intro-done", afterIntro); };
+  }, []);
+
+  useEffect(() => {
+    if (!seen || still) return undefined;
+    const id = setInterval(() => setTake((t) => t + 1), LOOP_MS);
+    return () => clearInterval(id);
+  }, [seen, still]);
+
+  const run = seen && !still;
+  return (
+    <div className={`rc${run ? " rc-run" : ""}${still ? " rc-still" : ""}${fit.w === 600 ? " rc-phone" : ""}`} ref={box} role="img" aria-label="Animated sample Reports dashboard with placeholder data">
+      <div className="rc-stage" aria-hidden="true" style={{ height: 720 * fit.s }}>
+        <div style={{ position: "absolute", left: 0, top: 0, width: fit.w, height: 720, transform: `scale(${fit.s})`, transformOrigin: "0 0" }}>
+          <Scene key={`${take}-${run}`} run={run} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LandingPageInner() {
   const [menuOpen, setMenuOpen] = useState(false);
   const toggleMenu = () => setMenuOpen((o) => !o);
   const closeMenu = () => setMenuOpen(false);
@@ -467,6 +665,38 @@ export default function LandingPage() {
     root.querySelectorAll("[data-rv]").forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, []);
+
+  const [talk, setTalk] = useState(null);
+  const [talkMsg, setTalkMsg] = useState("");
+  useEffect(() => {
+    const h = (e) => {
+      const a = e.target.closest && e.target.closest("[data-talk]");
+      if (!a) return;
+      e.preventDefault();
+      setTalkMsg(""); setTalk(a.getAttribute("data-talk") || "");
+    };
+    const k = (e) => { if (e.key === "Escape") setTalk(null); };
+    document.addEventListener("click", h); document.addEventListener("keydown", k);
+    return () => { document.removeEventListener("click", h); document.removeEventListener("keydown", k); };
+  }, []);
+  const sendTalk = async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const d = Object.fromEntries(new FormData(form).entries());
+    if (!String(d.name || "").trim() || !String(d.email || "").trim()) { setTalkMsg("Please enter your name and email."); return; }
+    setTalkMsg("Sending…");
+    try {
+      const msg = (talk ? `[${talk} plan] ` : "") + (String(d.message || "").trim() || "Please contact me about the plan.");
+      const r = await fetch(`${API_URL}/api/public/contact`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: d.name, email: d.email, phone: d.phone || "", company: d.company || "", message: msg }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setTalkMsg(j.detail || "Could not send. Please try again."); return; }
+      setTalkMsg("done");
+      form.reset();
+    } catch { setTalkMsg("Cannot connect to the server. Please try again later."); }
+  };
 
   const sendMessage = async (e) => {
     e.preventDefault();
@@ -497,10 +727,32 @@ export default function LandingPage() {
 
   return (
     <div className="lp">
-      <div style={{"background":"#0B0B0B","color":"#F5EBDD","fontFamily":"Inter,system-ui,sans-serif","fontSize":"16px","lineHeight":"1.6","width":"100%","boxSizing":"border-box","overflow":"hidden"}}>
+      <div style={{"background":"#0B0B0B","color":"#F5EBDD","fontFamily":"Inter,system-ui,sans-serif","fontSize":"16px","lineHeight":"1.6","width":"100%","boxSizing":"border-box","overflow":"clip"}}>
+
+
+{talk !== null && (
+  <div className="lp-modal" onMouseDown={(e) => { if (e.target === e.currentTarget) setTalk(null); }} role="dialog" aria-modal="true">
+    <form className="lp-modal-box" onSubmit={sendTalk}>
+      <button type="button" className="lp-modal-x" onClick={() => setTalk(null)} aria-label="Close">×</button>
+      {talkMsg === "done" ? (
+        <div className="lp-modal-ok"><div className="lp-modal-tick">✓</div><h3>Thank you!</h3><p>We have received your details and will contact you soon.</p><button type="button" className="lp-btn-o" onClick={() => setTalk(null)}>Close</button></div>
+      ) : (<>
+        <h3>Talk to us{talk ? ` about ${talk}` : ""}</h3>
+        <p>Fill in your details and we will get back to you.</p>
+        <input name="name" placeholder="Your name *" autoComplete="name" />
+        <input name="email" type="email" placeholder="Email *" autoComplete="email" />
+        <input name="phone" placeholder="Phone / WhatsApp" autoComplete="tel" />
+        <input name="company" placeholder="Company" autoComplete="organization" />
+        <textarea name="message" rows={3} placeholder="Anything you want to tell us (optional)" />
+        {talkMsg && <div className="lp-modal-msg">{talkMsg}</div>}
+        <button type="submit" className="lp-pc-btn"><span>Send</span><i>↗</i></button>
+      </>)}
+    </form>
+  </div>
+)}
 
 {/* HERO WRAP */}
-<div style={{"position":"relative","overflow":"hidden"}}>
+<div style={{"position":"relative","overflow":"clip"}}>
 <div className="lp-par" style={{"position":"absolute","top":"-160px","left":"-120px"}}><div className="lp-orb" style={{"position":"relative","width":"560px","height":"560px","background":"#FF6A1A","opacity":".38","animation":"lp-orbMove 12s ease-in-out infinite"}}></div></div>
 <div className="lp-par" style={{"position":"absolute","top":"200px","right":"-160px"}}><div className="lp-orb" style={{"position":"relative","width":"480px","height":"480px","background":"#C2410C","opacity":".32","animation":"lp-orbMove 15s ease-in-out infinite reverse"}}></div></div>
 
@@ -617,81 +869,14 @@ export default function LandingPage() {
 <p style={{"margin":"0","color":"#CFC2B0","maxWidth":"620px"}}>Take the data you exported from Lead Scrapper, drop it into the Reports page, and a live dashboard with charts is ready in seconds. No formulas, no manual charting.</p>
 </div>
 
-<div style={{"display":"flex","flexWrap":"wrap","gap":"20px"}}>
+<div className="lp-steps" style={{"display":"flex","flexWrap":"wrap","gap":"20px"}}>
 <div className="lp-rv" style={{"flex":"1 1 300px","minWidth":"0","display":"flex"}}><div className="lp-tilt"><div className="lp-pop" style={{"width":"52px","height":"52px","borderRadius":"16px","background":"#FF6A1A","display":"flex","alignItems":"center","justifyContent":"center","marginBottom":"18px"}}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B0B0B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg></div><div style={{"fontSize":"13px","fontWeight":"600","color":"#FF6A1A","letterSpacing":".08em"}}>STEP 1</div><h3 style={{"margin":"4px 0 10px","fontFamily":"'Space Grotesk',sans-serif","fontSize":"20px","fontWeight":"600"}}>Download Excel</h3><p style={{"margin":"0","color":"#CFC2B0"}}>Export your scraped leads as an Excel or CSV file from the Results page.</p></div></div>
 <div className="lp-rv" style={{"flex":"1 1 300px","minWidth":"0","display":"flex"}}><div className="lp-tilt"><div className="lp-pop" style={{"width":"52px","height":"52px","borderRadius":"16px","background":"#FF6A1A","display":"flex","alignItems":"center","justifyContent":"center","marginBottom":"18px"}}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B0B0B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 19h16"/></svg></div><div style={{"fontSize":"13px","fontWeight":"600","color":"#FF6A1A","letterSpacing":".08em"}}>STEP 2</div><h3 style={{"margin":"4px 0 10px","fontFamily":"'Space Grotesk',sans-serif","fontSize":"20px","fontWeight":"600"}}>Import in Reports</h3><p style={{"margin":"0","color":"#CFC2B0"}}>Open the Reports page, choose Create New Dashboard and import the file.</p></div></div>
 <div className="lp-rv" style={{"flex":"1 1 300px","minWidth":"0","display":"flex"}}><div className="lp-tilt"><div className="lp-pop" style={{"width":"52px","height":"52px","borderRadius":"16px","background":"#FF6A1A","display":"flex","alignItems":"center","justifyContent":"center","marginBottom":"18px"}}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B0B0B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><div style={{"fontSize":"13px","fontWeight":"600","color":"#FF6A1A","letterSpacing":".08em"}}>STEP 3</div><h3 style={{"margin":"4px 0 10px","fontFamily":"'Space Grotesk',sans-serif","fontSize":"20px","fontWeight":"600"}}>Live dashboard</h3><p style={{"margin":"0","color":"#CFC2B0"}}>Charts are generated automatically from your columns. Save it and reopen anytime.</p></div></div>
 </div>
 
-<div className="lp-stage" style={{"paddingTop":"8px"}}>
-<div className="lp-tiltpanel" style={{"background":"#121010","border":"1px solid #3A322B","borderRadius":"24px","boxShadow":"0 50px 140px rgba(255,106,26,.25)","overflow":"hidden"}}>
-<div style={{"display":"flex","flexWrap":"wrap","alignItems":"center","gap":"8px","padding":"14px 20px","borderBottom":"1px solid #2A2521"}}>
-<div style={{"width":"11px","height":"11px","borderRadius":"50%","background":"#FF6A1A"}}></div>
-<div style={{"width":"11px","height":"11px","borderRadius":"50%","background":"#6B5A4A"}}></div>
-<div style={{"width":"11px","height":"11px","borderRadius":"50%","background":"#6B5A4A"}}></div>
-<div style={{"marginLeft":"12px","fontSize":"13px","fontWeight":"600","color":"#B8AC9C"}}>Lead Scrapper · Reports</div>
-<div style={{"marginLeft":"auto","display":"flex","alignItems":"center","gap":"8px","fontSize":"13px","color":"#FF6A1A","fontWeight":"600"}}><div className="lp-livedot"></div>Live dashboard</div>
-</div>
-<div style={{"padding":"24px","display":"flex","flexDirection":"column","gap":"20px","textAlign":"left"}}>
-
-<div style={{"display":"flex","flexWrap":"wrap","alignItems":"center","gap":"14px"}}>
-<div style={{"display":"flex","alignItems":"center","gap":"10px","background":"#1B1714","border":"1px solid #3A322B","borderRadius":"12px","padding":"10px 16px","fontSize":"14px","fontWeight":"600"}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF6A1A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>leads-export.xlsx imported</div>
-<div style={{"display":"flex","flexWrap":"wrap","gap":"8px"}}>
-<div className="lp-ctype lp-ctype-on">Bar</div><div className="lp-ctype">Line</div><div className="lp-ctype">Pie</div><div className="lp-ctype">Column</div><div className="lp-ctype">Area</div><div className="lp-ctype">Table</div>
-</div>
-</div>
-
-<div style={{"display":"flex","flexWrap":"wrap","gap":"12px"}}>
-<div style={{"flex":"1 1 140px","minWidth":"0","background":"#1B1714","borderRadius":"14px","padding":"14px"}}><div style={{"fontSize":"12px","color":"#B8AC9C"}}>Total leads</div><div style={{"fontFamily":"'Space Grotesk',sans-serif","fontSize":"28px","fontWeight":"700","lineHeight":"1.2"}}>120</div></div>
-<div style={{"flex":"1 1 140px","minWidth":"0","background":"#1B1714","borderRadius":"14px","padding":"14px"}}><div style={{"fontSize":"12px","color":"#B8AC9C"}}>With email</div><div style={{"fontFamily":"'Space Grotesk',sans-serif","fontSize":"28px","fontWeight":"700","lineHeight":"1.2"}}>84</div></div>
-<div style={{"flex":"1 1 140px","minWidth":"0","background":"#1B1714","borderRadius":"14px","padding":"14px"}}><div style={{"fontSize":"12px","color":"#B8AC9C"}}>Average score</div><div style={{"fontFamily":"'Space Grotesk',sans-serif","fontSize":"28px","fontWeight":"700","lineHeight":"1.2"}}>72</div></div>
-<div style={{"flex":"1 1 140px","minWidth":"0","background":"#1B1714","borderRadius":"14px","padding":"14px"}}><div style={{"fontSize":"12px","color":"#B8AC9C"}}>Cities covered</div><div style={{"fontFamily":"'Space Grotesk',sans-serif","fontSize":"28px","fontWeight":"700","lineHeight":"1.2"}}>6</div></div>
-</div>
-
-<div style={{"display":"flex","flexWrap":"wrap","gap":"16px"}}>
-
-<div style={{"flex":"1 1 260px","minWidth":"0","background":"#1B1714","border":"1px solid #2A2521","borderRadius":"18px","padding":"18px","display":"flex","flexDirection":"column","gap":"14px"}}>
-<div style={{"fontSize":"14px","fontWeight":"600"}}>Leads by city</div>
-<div style={{"height":"140px","display":"flex","alignItems":"flex-end","gap":"10px"}}>
-<div className="lp-col" style={{"flex":"1","height":"100%","background":"#FF6A1A","borderRadius":"6px 6px 0 0"}}></div>
-<div className="lp-col" style={{"flex":"1","height":"72%","background":"#FFB27A","borderRadius":"6px 6px 0 0","animationDelay":".3s"}}></div>
-<div className="lp-col" style={{"flex":"1","height":"88%","background":"#FF6A1A","borderRadius":"6px 6px 0 0","animationDelay":".6s"}}></div>
-<div className="lp-col" style={{"flex":"1","height":"52%","background":"#FFB27A","borderRadius":"6px 6px 0 0","animationDelay":".9s"}}></div>
-<div className="lp-col" style={{"flex":"1","height":"64%","background":"#FF6A1A","borderRadius":"6px 6px 0 0","animationDelay":"1.2s"}}></div>
-<div className="lp-col" style={{"flex":"1","height":"40%","background":"#FFB27A","borderRadius":"6px 6px 0 0","animationDelay":"1.5s"}}></div>
-</div>
-</div>
-
-<div style={{"flex":"1 1 260px","minWidth":"0","background":"#1B1714","border":"1px solid #2A2521","borderRadius":"18px","padding":"18px","display":"flex","flexDirection":"column","gap":"14px"}}>
-<div style={{"fontSize":"14px","fontWeight":"600"}}>Leads over time</div>
-<svg viewBox="0 0 300 130" width="100%" height="140" role="img" aria-label="Sample line chart rising over time" style={{"display":"block"}}>
-<polygon points="0,104 40,84 80,94 120,54 160,68 200,34 240,48 300,16 300,130 0,130" fill="#FF6A1A" opacity="0.14"/>
-<polyline className="lp-draw" points="0,104 40,84 80,94 120,54 160,68 200,34 240,48 300,16" fill="none" stroke="#FF6A1A" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
-</svg>
-</div>
-
-<div style={{"flex":"1 1 260px","minWidth":"0","background":"#1B1714","border":"1px solid #2A2521","borderRadius":"18px","padding":"18px","display":"flex","flexDirection":"column","gap":"14px"}}>
-<div style={{"fontSize":"14px","fontWeight":"600"}}>New vs duplicate</div>
-<div style={{"display":"flex","flexWrap":"wrap","alignItems":"center","gap":"18px"}}>
-<svg viewBox="0 0 100 100" width="130" height="130" role="img" aria-label="Sample donut chart" style={{"display":"block","flex":"none"}}>
-<g transform="rotate(-90 50 50)" fill="none" strokeWidth="14">
-<circle cx="50" cy="50" r="40" stroke="#2A2521"/>
-<circle className="lp-seg" cx="50" cy="50" r="40" stroke="#FF6A1A" strokeDasharray="113 251.3" strokeDashoffset="0" style={{"--len":"113"}}/>
-<circle className="lp-seg" cx="50" cy="50" r="40" stroke="#FFB27A" strokeDasharray="75 251.3" strokeDashoffset="-113" style={{"--len":"75"}}/>
-<circle className="lp-seg" cx="50" cy="50" r="40" stroke="#F5EBDD" strokeDasharray="63 251.3" strokeDashoffset="-188" style={{"--len":"63"}}/>
-</g>
-</svg>
-<div style={{"display":"flex","flexDirection":"column","gap":"8px","fontSize":"13px","color":"#D8CBB8"}}>
-<div style={{"display":"flex","alignItems":"center","gap":"8px"}}><div style={{"width":"10px","height":"10px","borderRadius":"3px","background":"#FF6A1A"}}></div>New</div>
-<div style={{"display":"flex","alignItems":"center","gap":"8px"}}><div style={{"width":"10px","height":"10px","borderRadius":"3px","background":"#FFB27A"}}></div>Duplicate</div>
-<div style={{"display":"flex","alignItems":"center","gap":"8px"}}><div style={{"width":"10px","height":"10px","borderRadius":"3px","background":"#F5EBDD"}}></div>No email</div>
-</div>
-</div>
-</div>
-
-</div>
-</div>
-</div>
+<div>
+<ReportsCinema />
 <div style={{"fontSize":"12px","color":"#8F8272","textAlign":"center","marginTop":"20px"}}>Sample dashboard with placeholder data</div>
 </div>
 
@@ -741,18 +926,25 @@ export default function LandingPage() {
 </div>
 
 {/* ABOUT */}
-<div id="about" style={{"background":"#F5EBDD","color":"#0B0B0B"}}>
-<div style={{"maxWidth":"1200px","margin":"0 auto","boxSizing":"border-box","padding":"104px 32px","display":"flex","flexWrap":"wrap","alignItems":"center","gap":"56px"}}>
-<div className="lp-rv" style={{"flex":"1 1 360px","minWidth":"0","display":"flex","flexDirection":"column","gap":"16px"}}>
-<div style={{"fontSize":"14px","fontWeight":"600","color":"#9A3412","letterSpacing":".1em","textTransform":"uppercase"}}>About us</div>
-<h2 style={{"margin":"0","fontFamily":"'Space Grotesk',sans-serif","fontWeight":"700","fontSize":"clamp(28px,3.6vw,40px)","lineHeight":"1.06","letterSpacing":"-0.025em"}}>Built to make prospecting simple.</h2>
-<p style={{"margin":"0","color":"#3D342B","maxWidth":"500px"}}>Kunash Media Solution builds tools that help businesses find and reach the right customers. Lead Scrapper brings the slow parts of prospecting into one place: searching, visiting websites and copying contact details.</p>
-<p style={{"margin":"0","color":"#3D342B","maxWidth":"500px"}}>It is made for teams that want a clean list of real companies, not a pile of guesses.</p>
+<div id="about" className="lp-about">
+<div className="lp-about-in">
+<div className="lp-rv lp-about-head">
+<div className="lp-about-eye">About us</div>
+<h2>Built to make prospecting simple.</h2>
+<p>Kunash Media Solution builds tools that help businesses find and reach the right customers. Lead Scrapper brings the slow parts of prospecting into one place: searching, visiting websites and copying contact details. It is made for teams that want a clean list of real companies, not a pile of guesses.</p>
 </div>
-<div style={{"flex":"1 1 360px","minWidth":"0","display":"flex","flexDirection":"column","gap":"16px"}}>
-<div className="lp-rv"><div style={{"background":"#FFFFFF","border":"1px solid #E4D6C3","borderRadius":"20px","padding":"24px"}}><h3 style={{"margin":"0 0 6px","fontFamily":"'Space Grotesk',sans-serif","fontSize":"20px","fontWeight":"600"}}>Honest data</h3><p style={{"margin":"0","color":"#3D342B","fontSize":"15px"}}>If a contact is not on a company's website, you see Not Found. Nothing is guessed or made up.</p></div></div>
-<div className="lp-rv"><div style={{"background":"#FFFFFF","border":"1px solid #E4D6C3","borderRadius":"20px","padding":"24px"}}><h3 style={{"margin":"0 0 6px","fontFamily":"'Space Grotesk',sans-serif","fontSize":"20px","fontWeight":"600"}}>Built for action</h3><p style={{"margin":"0","color":"#3D342B","fontSize":"15px"}}>Every lead gets a score and a priority, with call and WhatsApp ready in the sheet.</p></div></div>
-<div className="lp-rv"><div style={{"background":"#FFFFFF","border":"1px solid #E4D6C3","borderRadius":"20px","padding":"24px"}}><h3 style={{"margin":"0 0 6px","fontFamily":"'Space Grotesk',sans-serif","fontSize":"20px","fontWeight":"600"}}>Simple to start</h3><p style={{"margin":"0","color":"#3D342B","fontSize":"15px"}}>Choose an industry and a city. Lead Scrapper does the searching, crawling and sorting.</p></div></div>
+<div className="lp-notes">
+{[
+  ["01", "Honest data", "If a contact is not on a company's website, you see Not Found. Nothing is guessed or made up."],
+  ["02", "Built for action", "Every lead gets a score and a priority, with call and WhatsApp ready in the sheet."],
+  ["03", "Simple to start", "Choose an industry and a city. Lead Scrapper does the searching, crawling and sorting."],
+  ["04", "Made for teams", "Share one clean list, export to Excel and keep follow-ups separate from scraped data."],
+].map(([n, t, d], i) => (
+  <div className="lp-note" data-rv="" style={{ "--i": i }} key={n}>
+    <span className="lp-tape" />
+    <div className="lp-note-in"><b>{n}</b><h3>{t}</h3><p>{d}</p></div>
+  </div>
+))}
 </div>
 </div>
 </div>
@@ -767,7 +959,7 @@ export default function LandingPage() {
 <div id="faq" style={{"maxWidth":"900px","margin":"0 auto","boxSizing":"border-box","padding":"48px 32px 112px","display":"flex","flexDirection":"column","gap":"36px"}}>
 <div className="lp-rv" style={{"display":"flex","flexDirection":"column","alignItems":"center","textAlign":"center","gap":"14px"}}>
 <div style={{"fontSize":"14px","fontWeight":"600","color":"#FF6A1A","letterSpacing":".1em","textTransform":"uppercase"}}>FAQ</div>
-<h2 style={{"margin":"0","fontFamily":"'Space Grotesk',sans-serif","fontWeight":"700","fontSize":"clamp(28px,3.6vw,40px)","lineHeight":"1.06","letterSpacing":"-0.025em"}}>Questions, answered.</h2>
+<h2 style={{"margin":"0","fontFamily":"'Space Grotesk',sans-serif","fontWeight":"700","fontSize":"clamp(28px,3.6vw,40px)","lineHeight":"1.06","letterSpacing":"-0.025em"}}>FAQ</h2>
 </div>
 <FaqList />
 </div>
@@ -802,19 +994,19 @@ export default function LandingPage() {
 </div>
 <FinalCta />
 
-{/* FOOTER COLUMNS */}
-<div style={{"borderTop":"1px solid #2A2521"}}>
-<div style={{"maxWidth":"1200px","margin":"0 auto","boxSizing":"border-box","padding":"56px 32px 32px","display":"flex","flexWrap":"wrap","gap":"40px"}}>
-<div style={{"flex":"2 1 280px","minWidth":"0","display":"flex","flexDirection":"column","gap":"12px"}}>
-<img className="lp-logo" src={kunashLogo} alt="Kunash Media" style={{ alignSelf: "flex-start" }} />
-<p style={{"margin":"0","color":"#B8AC9C","fontSize":"15px","maxWidth":"320px"}}>Find. Enrich. Grow. A lead generation tool by Kunash Media Solution.</p>
+{/* FOOTER */}
+<footer className="lp-foot">
+<div className="lp-foot-body">
+<div className="lp-foot-cols">
+<div className="lp-foot-brand">
+<div className="lp-foot-logo"><span style={{ backgroundImage: `url(${kunashLogo})` }} /><div><b>KUNASH</b><em>MEDIA SOLUTION</em></div></div>
+<p>Find. Enrich. Grow. A lead generation tool by Kunash Media Solution.</p>
 </div>
-<div style={{"flex":"1 1 140px","minWidth":"0","display":"flex","flexDirection":"column","gap":"10px"}}><div className="lp-flabel">Product</div><a className="lp-flink" href="#features">Features</a><a className="lp-flink" href="#reports">Reports</a><a className="lp-flink" href="#how">How it works</a><a className="lp-flink" href="#pricing">Pricing</a></div>
-<div style={{"flex":"1 1 140px","minWidth":"0","display":"flex","flexDirection":"column","gap":"10px"}}><div className="lp-flabel">Company</div><a className="lp-flink" href="#about">About us</a><a className="lp-flink" href="#faq">FAQ</a><a className="lp-flink" href="#contact-us">Contact</a></div>
-<div style={{"flex":"1 1 140px","minWidth":"0","display":"flex","flexDirection":"column","gap":"10px"}}><div className="lp-flabel">Account</div><a className="lp-flink" href="#/login">Login</a><a className="lp-flink" href="#/signup">Sign up</a></div>
-<div className="lp-social-block">
-  <div className="lp-flabel">Follow Kunash Media</div>
-  <div className="lp-social-links" aria-label="Kunash Media social media links">
+<nav className="lp-foot-col" aria-label="Product"><h4>Product</h4><a href="#features">Features</a><a href="#reports">Reports</a><a href="#how">How it works</a><a href="#pricing">Pricing</a></nav>
+<nav className="lp-foot-col" aria-label="Company"><h4>Company</h4><a href="#about">About us</a><a href="#faq">FAQ</a><a href="#contact-us">Contact</a></nav>
+<nav className="lp-foot-col" aria-label="Account"><h4>Account</h4><a href="#/login">Login</a><a href="#/signup">Sign up</a></nav>
+<div className="lp-foot-col lp-foot-follow"><h4>Follow us</h4>
+<div className="lp-social-links" aria-label="Kunash Media social media links">
     <a href="https://www.instagram.com/kunash_media_solutions/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg className="lp-social-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r=".6" fill="currentColor"/></svg></a>
     <a href="https://www.linkedin.com/company/kunash-media/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg className="lp-social-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z" transform="translate(-2 0) scale(.92)"/><rect x="2.5" y="9.5" width="3.6" height="11"/><circle cx="4.3" cy="4.6" r="1.9"/></svg></a>
     <a href="https://www.facebook.com/kunashmediasolutions/" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg className="lp-social-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg></a>
@@ -822,18 +1014,191 @@ export default function LandingPage() {
   </div>
 </div>
 </div>
-</div>
-
-{/* FOOTER */}
-<div style={{"borderTop":"1px solid #2A2521"}}>
-<div style={{"maxWidth":"1200px","margin":"0 auto","boxSizing":"border-box","padding":"32px","display":"flex","flexWrap":"wrap","alignItems":"center","justifyContent":"space-between","gap":"16px","fontSize":"14px","color":"#B8AC9C"}}>
-<div><strong style={{"color":"#F5EBDD","fontFamily":"'Space Grotesk',sans-serif","fontSize":"16px"}}>Lead Scrapper</strong> by Kunash Media Solution</div>
-<div>Find. Analyse. Connect.</div>
-<div>© 2026 Kunash Media Solution</div>
+<div className="lp-foot-bar">
+<span>© 2026 Kunash Media Solution. All rights reserved.</span>
+<strong>Find. Analyse. <b>Connect.</b></strong>
+<button type="button" className="lp-foot-up" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑</button>
 </div>
 </div>
-
+</footer>
 </div>
     </div>
   );
+}
+
+
+/* ================= cinematic intro: the real page flies by in 3D ================= */
+let introPlayed = false; // plays on every fresh page load / refresh
+
+const INTRO_STOPS = [
+  ["Home", null],
+  ["Features", "#features"],
+  ["Reports", "#reports"],
+  ["How it works", "#how"],
+  ["AI assistant", "#assistant"],
+  ["About us", "#about"],
+  ["Pricing", "#pricing"],
+  ["FAQ & Contact", "#faq-contact"],
+];
+
+/* The intro runs on the REAL page (no iframe): the page is scaled and tilted like a
+   camera shot, its sections are added one by one, and at the end it settles to normal. */
+function LandingIntro() {
+  const skip = (() => {
+    try {
+      if (window.self !== window.top) return true;
+      if (/nointro/.test(window.location.search)) return true;
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return true;
+      if (introPlayed) return true;
+    } catch { /* ignore */ }
+    return false;
+  })();
+  const [on, setOn] = useState(!skip);
+  const [cap, setCap] = useState("");
+  const stopRef = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    const lp = document.querySelector(".lp");
+    const wrap = lp && lp.firstElementChild;
+    if (!lp || !wrap) { introPlayed = true; setOn(false); return undefined; }
+    const html = document.documentElement;
+    let raf = 0, dead = false, started = false, timer = 0;
+    const kids = Array.from(wrap.children);
+    let info = [];
+
+    const cleanup = () => {
+      cancelAnimationFrame(raf); clearTimeout(timer);
+      info.forEach((k) => { (k.cards || []).forEach((c) => { c.style.transition = ""; c.style.transitionDelay = ""; c.style.opacity = ""; c.style.transform = ""; }); k.el.style.transition = "none"; k.el.style.opacity = ""; k.el.style.transform = ""; k.el.style.transitionDelay = ""; k.el.style.transformOrigin = ""; });
+      lp.classList.remove("lp-run");
+      lp.style.transform = ""; lp.style.width = ""; lp.style.filter = "";
+      html.style.overflow = ""; document.body.style.overflow = "";
+      window.scrollTo(0, 0);
+      // let the page itself reveal everything normally
+      requestAnimationFrame(() => info.forEach((k) => { k.el.style.transition = ""; }));
+      introPlayed = true;
+      setOn(false);
+      window.dispatchEvent(new Event("lp-intro-done"));
+    };
+    stopRef.current = () => { dead = true; cleanup(); };
+
+    html.style.overflow = "hidden";
+    window.scrollTo(0, 0);
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const narrow = vw < 700;
+    lp.classList.add("lp-run");
+    lp.style.width = vw + "px";
+    info = kids.map((el) => ({ el, shown: false, y: 0, h: 0 }));
+    info.forEach((k) => {
+      k.el.style.opacity = "0";
+      k.el.style.transform = "translateY(200px) scale(.92)";
+      k.el.style.transformOrigin = "50% 0";
+      k.el.style.transition = "none";
+    });
+
+    const cardsOf = (el) => Array.from(el.querySelectorAll(".lp-bento > *"));
+    info.forEach((k) => {
+      k.cards = cardsOf(k.el);
+      k.cards.forEach((c) => {
+        c.style.opacity = "0"; c.style.transform = "translateY(70px) scale(.85)";
+        c.style.transition = "none";
+      });
+    });
+    const begin = () => {
+      try {
+        info.forEach((k) => {
+          k.el.style.transition = "opacity .55s ease, transform .65s cubic-bezier(.2,.8,.2,1)";
+          k.cards.forEach((c) => { c.style.transition = "opacity .4s ease, transform .5s cubic-bezier(.2,.9,.3,1.15)"; });
+        });
+        const base = lp.getBoundingClientRect().top;
+        info.forEach((k) => { const r = k.el.getBoundingClientRect(); k.y = r.top - base; k.h = r.height; });
+        const H = lp.offsetHeight;
+        const list = vw > 980 ? INTRO_STOPS : INTRO_STOPS.flatMap((x) => (x[1] === "#faq-contact" ? [["FAQ", "#faq"], ["Contact us", "#contact-us"]] : [x]));
+        const stops = list.map(([name, sel]) => {
+          const el = sel ? wrap.querySelector(sel) : kids[0];
+          const i = Math.max(0, kids.findIndex((k) => k === el || (el && k.contains(el))));
+          const part = el && el !== info[i].el && (sel === "#faq" || sel === "#contact-us");
+          const top = part ? (el.getBoundingClientRect().top - info[i].el.getBoundingClientRect().top) / 0.92 : 0;
+          return { name, i, top, h: part ? el.offsetHeight : 0 };
+        });
+        // Match the reference clip: one continuous, quick camera glide through
+        // the real page, then zoom back out and settle on the opening view.
+        const sStop = narrow ? 0.9 : 0.74;
+        const sFull = Math.min((vh * 0.78) / H, 0.86);
+        const PER = 780, MOVE = 500, N = stops.length;
+        const tFly = N * PER, tBack = 750, tHold = 250, tDive = 550;
+        const E = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+        const L = (a, b, k) => a + (b - a) * k;
+        const cl = (v) => Math.max(0, Math.min(1, v));
+        const camFor = (i, pan) => {
+          const k = info[stops[i].i];
+          const extra = Math.max(0, (stops[i].h || k.h) - vh / sStop + 80);
+          return { s: sStop, ty: Math.max(0, k.y + stops[i].top - 28 + extra * pan), rx: 8 };
+        };
+        const start = { s: sStop * 0.66, ty: 0, rx: 28 };
+        const reveal = (idx) => {
+          const lim = info[idx].y + info[idx].h;
+          let n = 0;
+          info.forEach((k) => {
+            if (!k.shown && k.y < lim - 1) {
+              k.shown = true; k.el.style.transitionDelay = (n * 0.08) + "s"; n++;
+              k.el.style.opacity = "1"; k.el.style.transform = "none";
+              k.cards.forEach((c, ci) => { c.style.transitionDelay = (0.15 + ci * 0.07) + "s"; c.style.opacity = "1"; c.style.transform = "none"; });
+            }
+          });
+        };
+        let revealed = -1, last = performance.now(), lastY = 0, dived = false;
+        const t0 = performance.now();
+        started = true;
+        const tick = (now) => {
+          if (dead) return;
+          // the first frame can carry a time slightly before t0; never go below zero
+          const t = Math.max(0, now - t0);
+          let c;
+          if (t < tFly) {
+            const i = Math.floor(t / PER), u = t - i * PER;
+            if (i !== revealed) { revealed = i; reveal(stops[i].i); setCap(stops[i].name); }
+            const from = i === 0 ? start : camFor(i - 1, 1);
+            const k = E(cl(u / MOVE));
+            const to = camFor(i, 0);
+            const hold = camFor(i, E(cl((u - MOVE) / (PER - MOVE))));
+            c = { s: L(from.s, to.s, k), ty: k < 1 ? L(from.ty, to.ty, k) : hold.ty, rx: L(from.rx, to.rx, k) };
+          } else if (t < tFly + tBack) {
+            const k = E((t - tFly) / tBack);
+            const f = camFor(N - 1, 1);
+            c = { s: L(f.s, sFull, k), ty: L(f.ty, 0, k), rx: L(f.rx, 0, k) };
+            if (revealed !== 99) { revealed = 99; info.forEach((x) => { x.shown = true; x.el.style.opacity = "1"; x.el.style.transform = "none"; x.cards.forEach((c) => { c.style.transitionDelay = "0s"; c.style.opacity = "1"; c.style.transform = "none"; }); }); setCap("Everything in one place"); }
+          } else if (t < tFly + tBack + tHold) {
+            c = { s: sFull, ty: 0, rx: 0 };
+          } else if (t < tFly + tBack + tHold + tDive) {
+            if (!dived) { dived = true; setCap(""); }
+            const k = E((t - tFly - tBack - tHold) / tDive);
+            c = { s: L(sFull, 1, k), ty: 0, rx: 0 };
+          } else { cleanup(); return; }
+          const x0 = (vw - vw * c.s) / 2;
+          lp.style.transform = `perspective(1400px) translate(${vw / 2}px, ${vh / 2}px) rotateX(${c.rx}deg) translate(${-vw / 2}px, ${-vh / 2}px) translate(${x0}px, ${-c.ty * c.s}px) scale(${c.s})`;
+          const dt = Math.max(1, now - last);
+          last = now; lastY = c.ty;
+          lp.style.filter = "none";
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      } catch (err) { cleanup(); }
+    };
+    timer = setTimeout(begin, 300);
+    return () => { dead = true; if (!started) { clearTimeout(timer); } };
+  }, [on]);
+
+  if (!on) return null;
+  return (
+    <>
+      <div className="lp-intro-bg" />
+      {cap && <div className="lp-intro-cap" key={cap}>{cap}</div>}
+      <button type="button" className="lp-intro-skip" onClick={() => stopRef.current && stopRef.current()}>Skip intro</button>
+    </>
+  );
+}
+
+export default function LandingPage() {
+  return (<><LandingIntro /><LandingPageInner /></>);
 }
