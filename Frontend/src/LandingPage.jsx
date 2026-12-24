@@ -73,36 +73,66 @@ function PlanFlow({ plans, yearly }) {
   const box = useRef(null);
   const cards = useRef([]);
   const paused = useRef(false);
+  const targetPos = useRef(0);
+  const holdUntil = useRef(0);
   const reps = plans.length >= 6 ? 1 : Math.ceil(6 / Math.max(plans.length, 1));
   const items = [];
   for (let r = 0; r < reps; r++) plans.forEach((p) => items.push({ p, r }));
   const N = items.length;
+
   useEffect(() => {
     let raf, last = performance.now(), pos = 0;
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     const tick = (now) => {
-      const dt = Math.min(now - last, 60) / 1000; last = now;
-      if (!paused.current && !reduce) pos = (pos + dt * 0.28) % N;
+      const dt = Math.min(now - last, 60) / 1000;
+      last = now;
+
+      if (now < holdUntil.current) {
+        let diff = ((targetPos.current - pos) % N + N) % N;
+        if (diff > N / 2) diff -= N;
+        pos += diff * Math.min(1, dt * 7);
+        if (Math.abs(diff) < 0.005) pos = targetPos.current;
+      } else if (!paused.current && !reduce) {
+        pos = (pos + dt * 0.28) % N;
+      }
+
       const w = box.current ? box.current.clientWidth : 1000;
       const gap = Math.min(250, w * 0.62);
+
       cards.current.forEach((el, k) => {
         if (!el) return;
-        let d = ((k - pos) % N + N) % N; if (d > N / 2) d -= N;
+        let d = ((k - pos) % N + N) % N;
+        if (d > N / 2) d -= N;
         const ad = Math.abs(d);
+        const active = ad < 0.5;
+
         el.style.transform = `translateX(${d * gap}px) translateZ(${-ad * 140}px) rotateY(${-d * 30}deg) scale(${Math.max(0.5, 1 - ad * 0.1)})`;
-        el.style.opacity = Math.max(0, Math.min(1, 1 - (ad - 1.6) * 0.5));
-        el.style.filter = "none";
+        el.style.opacity = String(Math.max(0.18, Math.min(1, 1 - (ad - 1.6) * 0.5)));
+        el.style.filter = active
+          ? "blur(0px) brightness(1)"
+          : `blur(${Math.min(3.5, ad * 1.8)}px) brightness(${Math.max(0.42, 1 - ad * 0.28)})`;
         el.style.zIndex = String(100 - Math.round(ad * 10));
-        el.style.pointerEvents = ad < 0.6 ? "auto" : "none";
+        el.style.pointerEvents = ad < 1.6 ? "auto" : "none";
+        el.classList.toggle("is-active", active);
       });
+
       raf = requestAnimationFrame(tick);
     };
+
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [N]);
+
   return (
-    <div className="lp-flow" ref={box} onMouseEnter={() => (paused.current = true)} onMouseLeave={() => (paused.current = false)}
-      onTouchStart={() => (paused.current = true)} onTouchEnd={() => setTimeout(() => (paused.current = false), 1500)}>
+    <div
+      className="lp-flow"
+      ref={box}
+      onMouseEnter={() => (paused.current = true)}
+      onMouseLeave={() => (paused.current = false)}
+      onTouchStart={() => (paused.current = true)}
+      onTouchEnd={() => setTimeout(() => (paused.current = false), 1500)}
+    >
       <div className="lp-flow-stage">
         {items.map(({ p, r }, k) => {
           const hi = p.code === "pro";
@@ -111,7 +141,15 @@ function PlanFlow({ plans, yearly }) {
           const features = PLAN_FEATURES[p.code] || ["Excel and CSV export", "Lead scoring"];
           const first = p.code === "starter";
           return (
-            <div className="lp-gl-pos" key={p.id + "-" + r} ref={(n) => (cards.current[k] = n)}>
+            <div
+              className="lp-gl-pos"
+              key={p.id + "-" + r}
+              ref={(n) => (cards.current[k] = n)}
+              onClick={() => {
+                targetPos.current = k;
+                holdUntil.current = performance.now() + 3500;
+              }}
+            >
               <div className={`lp-gl ${hi ? "lp-gl-hi" : ""}`}>
                 <div className="lp-gl-top"><h3>{p.name}</h3><div className="lp-gl-price">{price > 0 ? money(price) : "₹0"}<small>{price > 0 ? (yearly ? " / year" : " / month") : " / free for now"}{yearly && save > 0 ? ` · save ${save}%` : ""}</small></div></div>
                 <div className="lp-gl-list">
@@ -125,7 +163,7 @@ function PlanFlow({ plans, yearly }) {
           );
         })}
       </div>
-      <div className="lp-pc-hint">Hover to pause</div>
+      <div className="lp-pc-hint">Click a plan to explore · Hover to pause</div>
     </div>
   );
 }
